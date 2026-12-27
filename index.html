@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>DAKAR kitchen stock</title>
+<meta name="claude:search" content="Restaurant inventory tracker for phones. Add ingredients, record stock used or received, see what is running low and copy a buying list.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{--bg:#f2f5f3;--card:#fff;--fg:#17231e;--mute:#596a62;--line:#d5ded9;--accent:#1d6b4f;--on:#fff;--low:#8a5a00;--lowbg:#fcefcf;--out:#a1271f;--outbg:#fbe0dd}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101714;--card:#19231f;--fg:#e8efeb;--mute:#9db0a6;--line:#2d3b35;--accent:#6fd0a8;--on:#0d1a14;--low:#f3c566;--lowbg:#3a2e10;--out:#ff9d94;--outbg:#43201d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101714;--card:#19231f;--fg:#e8efeb;--mute:#9db0a6;--line:#2d3b35;--accent:#6fd0a8;--on:#0d1a14;--low:#f3c566;--lowbg:#3a2e10;--out:#ff9d94;--outbg:#43201d;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding-block:16px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:1.5rem;margin:0 0 4px}
+p{margin:4px 0}.mute{color:var(--mute);font-size:.87rem}
+input,select,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px 12px;min-width:0}
+button{cursor:pointer}button:disabled{opacity:.5}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1 1 140px}
+.tabs{margin:14px 0 10px}.tabs button{flex:1}
+.tabs button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:700}
+.item,form{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px}
+.head{display:flex;justify-content:space-between;gap:10px}
+.name{font-weight:600;overflow-wrap:anywhere}
+.qty{font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.tag{font-size:.75rem;border-radius:99px;padding:2px 8px;background:var(--lowbg);color:var(--low)}
+.tag.out{background:var(--outbg);color:var(--out)}
+.item .row{margin-top:8px}.item .row input{flex:1 1 70px}
+form label{display:block;font-size:.85rem;color:var(--mute);margin-top:8px}
+form label input,form label select{display:block;width:100%;color:var(--fg)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two label{min-width:0}
+textarea{width:100%;min-height:200px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+.cat{margin:18px 0 0;font-size:1rem}.hist{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:6px;font-size:.87rem}.hist button{padding:4px 10px}
+.scroll{overflow-x:auto;margin:10px 0}table{border-collapse:collapse;font-size:.87rem;font-variant-numeric:tabular-nums}th,td{border:1px solid var(--line);padding:6px 8px;text-align:right;white-space:nowrap;background:var(--card)}th:first-child,td:first-child{text-align:left;position:sticky;left:0;max-width:150px;white-space:normal}
+#msg{color:var(--out);margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>DAKAR kitchen stock</h1>
+<p class="mute" id="summary">Loading your stock…</p>
+<p id="msg" role="status"></p>
+<div class="row tabs">
+<button id="tAll" aria-pressed="true">All items</button>
+<button id="tBuy" aria-pressed="false">To buy</button>
+<button id="tSheet" aria-pressed="false">Date sheet</button>
+</div>
+<label class="row" for="date">Entry date <input class="grow" type="date" id="date"></label>
+<div class="row" style="margin-top:8px">
+<select id="catpick" aria-label="Category" style="width:100%"><option value="">All categories</option></select>
+<input class="grow" id="search" placeholder="Search items" aria-label="Search items">
+<button class="primary" id="add" disabled>Add item</button>
+</div>
+<button id="pdf" hidden style="width:100%;margin-top:8px">Download stock PDF</button>
+<div id="formbox"></div>
+<div id="buybox" hidden><p class="mute">Buying list. Copy it and send it to your supplier.</p><textarea id="buytext" readonly aria-label="Buying list"></textarea><button id="copy">Copy list</button></div>
+<div id="sheetbox" hidden><p class="mute">Quantity taken out on each date. Swipe sideways to see more.</p><div class="scroll" id="sheet"></div><button id="dl" hidden>Download for Excel (CSV)</button></div>
+<div id="list"></div>
+<div class="item"><p class="mute">Your stock is saved only on this phone. Save a backup every week.</p><button id="backup">Save backup</button><label class="mute" style="display:block;margin-top:10px">Restore a backup<input type="file" id="restore" accept=".json"></label></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script>
+const SEED=[{"id": "i01", "order": 1, "name": "Meat Masala", "category": "Masala", "unit": "packet", "note": "", "opening": null, "moves": {}}, {"id": "i02", "order": 2, "name": "Chicken Masala", "category": "Masala", "unit": "packet", "note": "", "opening": null, "moves": {}}, {"id": "i03", "order": 3, "name": "Degi Mirch", "category": "Masala", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i04", "order": 4, "name": "Kasturi Methi", "category": "Masala", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i05", "order": 5, "name": "Agino Moto", "category": "Masala", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i06", "order": 6, "name": "Dhaniya Powder", "category": "Masala", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i07", "order": 7, "name": "Haldi", "category": "Masala", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i08", "order": 8, "name": "Black pepper Powder", "category": "Masala", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i09", "order": 9, "name": "White Pepper Powder", "category": "Masala", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i10", "order": 10, "name": "Garam Masala Powder", "category": "Masala", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i11", "order": 11, "name": "Kitchen King", "category": "Masala", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i12", "order": 12, "name": "Pisi Lal Mirch", "category": "Masala", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i13", "order": 13, "name": "Kara Garam Masala", "category": "Masala", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i14", "order": 14, "name": "Tej patta", "category": "Masala", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i15", "order": 15, "name": "Khardi Lal Mirch", "category": "Masala", "unit": "kg", "note": "", "opening": null, "moves": {}}, {"id": "i16", "order": 16, "name": "Dal Chini", "category": "Masala", "unit": "packet", "note": "250 grm", "opening": null, "moves": {}}, {"id": "i17", "order": 17, "name": "Star", "category": "Masala", "unit": "packet", "note": "95 grm", "opening": null, "moves": {}}, {"id": "i18", "order": 18, "name": "Bari ilaichi", "category": "Masala", "unit": "packet", "note": "250 grm", "opening": null, "moves": {}}, {"id": "i19", "order": 19, "name": "Choto Ilaichi", "category": "Masala", "unit": "packet", "note": "100 grm", "opening": null, "moves": {}}, {"id": "i20", "order": 20, "name": "Long (Cloves)", "category": "Masala", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i21", "order": 21, "name": "Javetri", "category": "Masala", "unit": "packet", "note": "102 grm", "opening": null, "moves": {}}, {"id": "i22", "order": 22, "name": "Kali Mirch khara", "category": "Masala", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i23", "order": 23, "name": "Soya Sauce", "category": "Sauce", "unit": "bottle", "note": "", "opening": null, "moves": {}}, {"id": "i24", "order": 24, "name": "Chilli Sauce", "category": "Sauce", "unit": "bottle", "note": "", "opening": null, "moves": {}}, {"id": "i25", "order": 25, "name": "Tomato Sauce", "category": "Sauce", "unit": "can", "note": "", "opening": null, "moves": {}}, {"id": "i26", "order": 26, "name": "Vineger", "category": "Sauce", "unit": "can", "note": "", "opening": null, "moves": {}}, {"id": "i27", "order": 27, "name": "Bread Crumms", "category": "Others", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i28", "order": 28, "name": "Corn Flour", "category": "Others", "unit": "packet", "note": "500 grms each", "opening": null, "moves": {}}, {"id": "i29", "order": 29, "name": "Maida", "category": "Others", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i30", "order": 30, "name": "Atta", "category": "Others", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i31", "order": 31, "name": "Hing", "category": "Others", "unit": "packet", "note": "100grm each", "opening": null, "moves": {}}, {"id": "i32", "order": 32, "name": "Rice", "category": "Others", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i33", "order": 33, "name": "Chini", "category": "Others", "unit": "packet", "note": "3kg", "opening": null, "moves": {}}, {"id": "i34", "order": 34, "name": "Jeera", "category": "Others", "unit": "packet", "note": "500 grms each", "opening": null, "moves": {}}, {"id": "i35", "order": 35, "name": "Bessan", "category": "Others", "unit": "packet", "note": "1kg", "opening": null, "moves": {}}, {"id": "i36", "order": 36, "name": "Salt", "category": "Others", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i37", "order": 37, "name": "Food Color", "category": "Others", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i38", "order": 38, "name": "Khas Khas (POSSTO)", "category": "Others", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i39", "order": 39, "name": "Moti Sauf", "category": "Others", "unit": "packet", "note": "150 grm", "opening": null, "moves": {}}, {"id": "i40", "order": 40, "name": "Pila Sarso", "category": "Others", "unit": "packet", "note": "500 gram each", "opening": null, "moves": {}}, {"id": "i41", "order": 41, "name": "Kashundi", "category": "Others", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i42", "order": 42, "name": "Arhar Dal", "category": "Dal", "unit": "kg", "note": "", "opening": null, "moves": {}}, {"id": "i43", "order": 43, "name": "Channa Dal", "category": "Dal", "unit": "packet", "note": "1kg each", "opening": null, "moves": {}}, {"id": "i44", "order": 44, "name": "Refind oil", "category": "Oil", "unit": "", "note": "", "opening": null, "moves": {}}, {"id": "i45", "order": 45, "name": "Sarso oil", "category": "Oil", "unit": "", "note": "", "opening": null, "moves": {}}];
+const KEY="dakar-stock";
+function localDb(){
+  let data,fn=()=>{};
+  const raw=localStorage.getItem(KEY);
+  data=raw?JSON.parse(raw):Object.fromEntries(SEED.map(({id,...d})=>[id,d]));
+  const emit=()=>fn({metadata:{fromCache:false},docs:Object.entries(data).map(([id,d])=>({id,data:()=>structuredClone(d)}))});
+  const commit=next=>{localStorage.setItem(KEY,JSON.stringify(next));data=next;emit()};
+  const merge=(a,b)=>{for(const k in b){const v=b[k];if(v&&typeof v==="object"&&!Array.isArray(v))a[k]=merge(a[k]||{},v);else a[k]=v}return a};
+  return{collection:()=>({
+    add:async d=>commit({...data,["x"+Date.now()]:d}),
+    doc:id=>({update:async d=>{const n=structuredClone(data);if(!n[id])throw{};merge(n[id],d);commit(n)},delete:async()=>{const n={...data};delete n[id];commit(n)}}),
+    onSnapshot:f=>{fn=f;emit()}
+  })};
+}
+const saveFile=async({filename,data})=>{const a=document.createElement("a");a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)};
+(async()=>{
+const $=id=>document.getElementById(id);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+const btn=(x,f,c)=>{const b=el("button",c,x);b.type="button";b.onclick=f;return b};
+const num=n=>Math.round(n*1000)/1000;
+let items=[],tab="all",db=null,canWrite=true,loaded=false;
+const rows=new Map();
+const say=t=>$("msg").textContent=t;
+const sum=(i,k)=>Object.values(i.moves||{}).reduce((t,m)=>t+(m[k]||0),0);
+const bal=i=>i.opening==null?null:num(i.opening+sum(i,"in")-sum(i,"out"));
+const nice=d=>new Date(d+"T00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
+const today=()=>new Date().toLocaleDateString("en-CA");
+const order=(a,b)=>(a.order??999)-(b.order??999)||a.name.localeCompare(b.name);
+const state=i=>i.qty==null?"new":i.qty<=0?"out":i.qty<=i.min?"low":"ok";
+async function save(p){try{await p();say("");return true}catch(e){say(e.code==="quota_exceeded"?"Storage is full. Save a backup and delete some items.":"Not saved. Your phone browser blocked or ran out of storage.");return false}}
+
+function card(i){
+  const c=el("div","item"),h=el("div","head"),l=el("div"),s=state(i);
+  l.append(el("div","name",i.name));
+  l.append(el("div","mute",[i.note,i.min?"Reorder at "+i.min+" "+i.unit:""].filter(Boolean).join(" · ")));
+  const r=el("div");r.append(el("div","qty",i.qty==null?"–":i.qty+" "+i.unit));
+  if(s!=="ok")r.append(el("span","tag"+(s==="out"?" out":""),s==="new"?"Not counted":s==="out"?"Out of stock":"Low"));
+  h.append(l,r);c.append(h);
+  const dates=Object.keys(i.moves||{}).filter(d=>i.moves[d].out||i.moves[d].in).sort().reverse();
+  for(const d of dates.slice(0,3)){
+    const m=i.moves[d],line=el("div","hist");
+    line.append(el("span",null,nice(d)+": "+[m.out?"out "+m.out:"",m.in?"received "+m.in:""].filter(Boolean).join(", ")));
+    if(canWrite){let armed=false;line.append(btn("Remove",async ev=>{
+      if(!armed){armed=true;ev.target.textContent="Tap again";return}
+      const cur=items.find(x=>x.id===i.id);if(!cur)return;
+      if(cur.qty+(m.out||0)-(m.in||0)<0){say("Can't remove this. The balance would go below zero.");return}
+      await save(()=>db.collection("items").doc(i.id).update({moves:{[d]:{out:0,in:0}}}));
+    }))}
+    c.append(line);
+  }
+  if(canWrite){
+    const row=el("div","row"),a=el("input");a.type="number";a.min="0";a.step="any";a.inputMode="decimal";a.placeholder="Qty";a.setAttribute("aria-label","Quantity for "+i.name);
+    const change=async kind=>{
+      const v=parseFloat(a.value),d=$("date").value;
+      const cur=items.find(x=>x.id===i.id);if(!cur)return;
+      if(!d){say("Choose the entry date at the top first.");return}
+      if(!(v>0)){say("Type a quantity first, then tap the button.");a.focus();return}
+      if(cur.qty==null){
+        if(kind==="out"){say("Add stock for "+cur.name+" first.");return}
+        a.value="";
+        await save(()=>db.collection("items").doc(i.id).update({opening:v}));
+        return;
+      }
+      if(kind==="out"&&v>cur.qty){say("Only "+cur.qty+" "+cur.unit+" of "+cur.name+" is left.");return}
+      const total=num((cur.moves?.[d]?.[kind]||0)+v);
+      a.value="";
+      await save(()=>db.collection("items").doc(i.id).update({moves:{[d]:{[kind]:total}}}));
+    };
+    if(i.qty==null)row.append(a,btn("Add stock",()=>change("in"),"primary"),btn("Edit",()=>openForm(i)));
+    else row.append(a,btn("Out",()=>change("out"),"primary"),btn("Received",()=>change("in")),btn("Edit",()=>openForm(i)));
+    c.append(row);
+  }
+  return c;
+}
+
+function sheetRows(){
+  const dates=[...new Set(items.flatMap(i=>Object.keys(i.moves||{}).filter(d=>i.moves[d].out||i.moves[d].in)))].sort();
+  const anyIn=items.some(i=>sum(i,"in"));
+  const head=["Item","Unit","Opening",...dates.map(nice),...(anyIn?["Received"]:[]),"Balance"];
+  const body=[...items].sort(order).map(i=>[i.name,i.unit,i.opening??"",...dates.map(d=>i.moves?.[d]?.out||""),...(anyIn?[sum(i,"in")||""]:[]),i.qty??""]);
+  return [head,...body];
+}
+function drawSheet(){
+  const t=el("table");
+  sheetRows().forEach((r,n)=>{const tr=el("tr");r.forEach(v=>tr.append(el(n?"td":"th",null,String(v))));t.append(tr)});
+  $("sheet").replaceChildren(t);
+}
+
+function fillCats(){
+  const sel=$("catpick"),cats=[...new Set([...items].sort(order).map(i=>i.category).filter(Boolean))];
+  const key=JSON.stringify(cats);
+  if(sel.dataset.key===key)return;
+  const cur=sel.value;sel.dataset.key=key;
+  sel.replaceChildren(new Option("All categories",""),...cats.map(c=>new Option(c,c)));
+  sel.value=cats.includes(cur)?cur:"";
+}
+function render(){
+  fillCats();
+  const pickedCat=$("catpick").value,inCat=i=>!pickedCat||i.category===pickedCat;
+  const q=$("search").value.trim().toLowerCase();
+  const need=items.filter(i=>state(i)==="low"||state(i)==="out");
+  const buy=need.filter(inCat);
+  const value=items.reduce((t,i)=>t+(i.qty||0)*(i.price||0),0);
+  if(loaded)$("summary").textContent=items.length+" items · "+need.length+" to buy"+(value?" · stock worth ₹"+Math.round(value).toLocaleString("en-IN"):"");
+  $("buybox").hidden=tab!=="buy";
+  $("sheetbox").hidden=tab!=="sheet";$("list").hidden=tab==="sheet";
+  if(tab==="sheet")drawSheet();
+  $("buytext").value=buy.length?buy.map(i=>i.name+": have "+i.qty+" "+i.unit+(i.min?", reorder level "+i.min:"")).join("\n"):"Nothing to buy right now.";
+  const shown=(tab==="buy"?need:items).filter(inCat).filter(i=>(i.name+" "+i.category).toLowerCase().includes(q)).sort(order);
+  const list=$("list"),keep=new Set();
+  list.querySelectorAll(".empty,.cat").forEach(n=>n.remove());
+  let prev=null,cat=null;
+  for(const i of shown){
+    const key=JSON.stringify([i,canWrite]);
+    let r=rows.get(i.id);
+    if(!r||r.key!==key){const node=card(i);if(r)r.node.replaceWith(node);r={key,node};rows.set(i.id,r)}
+    let at=prev?prev.nextSibling:list.firstChild;
+    if(i.category!==cat){cat=i.category;const t=el("h2","cat",cat||"Other items");list.insertBefore(t,at);prev=t;keep.add(t);at=t.nextSibling}
+    if(r.node!==at)list.insertBefore(r.node,at);
+    prev=r.node;keep.add(r.node);
+  }
+  [...list.children].forEach(n=>{if(!keep.has(n))n.remove()});
+  if(loaded&&!shown.length){
+    const e=el("div","item empty");
+    e.append(el("p",null,items.length?"No items match this view.":"No items yet. Tap Add item."));
+    list.append(e);
+  }
+}
+
+function openForm(i){
+  const f=el("form");
+  const field=(label,val,type,parent=f)=>{const w=el("label",null,label),n=el("input");n.type=type;if(type==="number"){n.min="0";n.step="any";n.inputMode="decimal"}n.value=val??"";w.append(n);parent.append(w);return n};
+  f.append(el("div","name",i?"Edit item":"New item"));
+  const name=field("Item name",i?.name,"text");name.required=true;name.maxLength=80;
+  const note=field("Pack size or note",i?.note,"text");
+  const g=el("div","two");f.append(g);
+  const cat=field("Category",i?i.category:$("catpick").value,"text",g);
+  const dlist=el("datalist");dlist.id="cats";[...new Set(items.map(x=>x.category).filter(Boolean))].forEach(c=>dlist.append(new Option(c)));
+  cat.setAttribute("list","cats");f.append(dlist);
+  const uw=el("label",null,"Unit"),unit=el("select");["","kg","g","L","ml","pcs","packet","box","bottle","can"].forEach(u=>unit.add(new Option(u)));unit.value=i?i.unit:"kg";uw.append(unit);g.append(uw);
+  const qty=field("Opening stock",i?.opening,"number",g);
+  const min=field("Reorder at",i?.min||"","number",g);
+  const price=field("Price per unit (₹)",i?.price||"","number",g);
+  const row=el("div","row");row.style.marginTop="12px";
+  const ok=el("button","primary","Save item");ok.type="submit";
+  row.append(ok,btn("Cancel",()=>f.remove()));
+  if(i){let armed=false;row.append(btn("Delete",async ev=>{if(!armed){armed=true;ev.target.textContent="Tap again to delete";return}if(await save(()=>db.collection("items").doc(i.id).delete()))f.remove()}))}
+  f.append(row);
+  f.onsubmit=async e=>{
+    e.preventDefault();ok.disabled=true;
+    const d={name:name.value.trim(),category:cat.value.trim(),unit:unit.value,min:+min.value||0,price:+price.value||0};
+    d.note=note.value.trim();
+    if(!i||qty.value!==String(i.opening??"")){d.opening=qty.value===""?null:+qty.value}
+    if(!d.name){ok.disabled=false;return}
+    const done=await save(()=>i?db.collection("items").doc(i.id).update(d):db.collection("items").add({...d,order:999,moves:{}}));
+    if(done)f.remove();else ok.disabled=false;
+  };
+  $("formbox").replaceChildren(f);f.scrollIntoView({block:"nearest"});name.focus();
+}
+
+$("search").oninput=render;
+$("catpick").onchange=render;
+const pick=t=>{tab=t;$("tAll").setAttribute("aria-pressed",t==="all");$("tBuy").setAttribute("aria-pressed",t==="buy");$("tSheet").setAttribute("aria-pressed",t==="sheet");render()};
+$("tAll").onclick=()=>pick("all");$("tBuy").onclick=()=>pick("buy");
+$("tSheet").onclick=()=>pick("sheet");
+$("date").value=today();$("date").max=today();
+$("add").onclick=()=>openForm(null);
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText($("buytext").value);say("");$("copy").textContent="Copied"}catch{$("buytext").select();say("Press and hold the selected text to copy it.")}setTimeout(()=>$("copy").textContent="Copy list",2000)};
+
+Promise.resolve({save:saveFile}).then(dl=>{
+if(window.jspdf){$("pdf").hidden=false;$("pdf").onclick=async()=>{
+  if(!loaded||!items.length){say("Your stock has not loaded yet.");return}
+  try{
+    const doc=new window.jspdf.jsPDF();
+    doc.setFontSize(16);doc.text("DAKAR kitchen stock",14,16);
+    doc.setFontSize(10);doc.text("As on "+nice(today()),14,22);
+    doc.autoTable({startY:27,head:[["Item","Pack / note","Opening","Out","Received","Balance","Unit"]],
+      body:[...items].sort(order).map(i=>[i.name,i.note||"",i.opening??"-",sum(i,"out")||"",sum(i,"in")||"",i.qty??"Not counted",i.unit]),
+      styles:{fontSize:9},headStyles:{fillColor:[29,107,79]}});
+    await dl.save({filename:"dakar-stock-"+today()+".pdf",data:doc.output("blob")});
+    say("");
+  }catch{say("The PDF was not downloaded. Try again.")}
+}}$("dl").hidden=false;$("dl").onclick=async()=>{
+  const csv=sheetRows().map(r=>r.map(v=>{let x=String(v);if(/^[=+\-@]/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'}).join(",")).join("\r\n");
+  try{await dl.save({filename:"dakar-stock-"+today()+".csv",data:"\ufeff"+csv})}catch{say("The file was not downloaded.")}
+}});
+try{db=localDb()}catch{$("summary").textContent="Stock can't be loaded. Turn off private browsing and reload.";return}
+$("add").disabled=false;
+$("backup").onclick=()=>saveFile({filename:"dakar-backup-"+today()+".json",data:localStorage.getItem(KEY)||JSON.stringify(Object.fromEntries(items.map(({id,qty,...d})=>[id,d])))});
+$("restore").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const d=JSON.parse(await f.text());if(!Object.values(d).every(x=>x&&typeof x.name==="string"))throw 0;localStorage.setItem(KEY,JSON.stringify(d));location.reload()}
+  catch{say("That is not a DAKAR backup file.")}
+};
+db.collection("items").onSnapshot(s=>{
+  if(!s.metadata.fromCache)say("")
+  items=s.docs.map(d=>{const i={...d.data(),id:d.id};i.qty=bal(i);return i});loaded=true;render();
+});
+})();
+</script>
+</body>
+</html>
